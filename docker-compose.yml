@@ -1,0 +1,18 @@
+services:
+  svoya-igra:
+    build: .
+    restart: unless-stopped
+    expose:
+      - "3000"
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATA_DIR: /data
+      UPLOAD_PASSWORD: ${UPLOAD_PASSWORD:-change-me-strong-password}
+      SESSION_SECRET: ${SESSION_SECRET:-change-me-random-secret-at-least-32-chars}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-100}
+    volumes:
+      - svoya_data:/data
+
+volumes:
+  svoya_data:
