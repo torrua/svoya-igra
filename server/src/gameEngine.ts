@@ -59,6 +59,7 @@ const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const FALSE_START_LOCKOUT_MS = 1500;
 const BUZZ_COOLDOWN_MS = 200;
 const MAX_PLAYERS_PER_ROOM = 12;
+const MAX_ROOMS = 50;
 
 function generateRoomCode(): string {
   let code = '';
@@ -83,6 +84,14 @@ export class GameEngine {
   }): { room: Room; hostToken: string } {
     if (opts.packs.length === 0) {
       throw new Error('Невозможно создать комнату без паков');
+    }
+
+    if (this.rooms.size >= MAX_ROOMS) {
+      // Try reclaiming idle rooms first
+      this.cleanupStaleRooms(10 * 60 * 1000);
+      if (this.rooms.size >= MAX_ROOMS) {
+        throw new Error('Достигнут лимит активных комнат. Попробуйте позже.');
+      }
     }
 
     let code = generateRoomCode();
@@ -240,6 +249,7 @@ export class GameEngine {
       triedQuestion: false,
       finalBetPlaced: false,
       finalAnswerSubmitted: false,
+      finalJudged: false,
       token,
       lastBuzzAtMs: 0,
       lastBuzzHr: 0n,
@@ -313,6 +323,7 @@ export class GameEngine {
     for (const p of room.players.values()) {
       p.finalBetPlaced = false;
       p.finalAnswerSubmitted = false;
+      p.finalJudged = false;
       p.finalBet = undefined;
       p.finalAnswer = undefined;
     }
@@ -615,6 +626,7 @@ export class GameEngine {
       for (const p of room.players.values()) {
         p.finalBetPlaced = false;
         p.finalAnswerSubmitted = false;
+        p.finalJudged = false;
         p.finalBet = undefined;
         p.finalAnswer = undefined;
       }
@@ -696,8 +708,12 @@ export class GameEngine {
     if (room.phase !== 'FINAL_ANSWERS') return { ok: false, error: 'Не этап проверки финала' };
     const player = room.players.get(playerId);
     if (!player) return { ok: false, error: 'Игрок не найден' };
+    if (player.finalJudged) {
+      return { ok: false, error: 'Ответ игрока уже оценён' };
+    }
 
     const bet = player.finalBet ?? 0;
+    player.finalJudged = true;
     if (correct) {
       player.score += bet;
       this.emitEvent(room, `${player.name}: верно (+${bet})`, 'good');
@@ -752,6 +768,7 @@ export class GameEngine {
       p.score = 0;
       p.finalBetPlaced = false;
       p.finalAnswerSubmitted = false;
+      p.finalJudged = false;
       p.finalBet = undefined;
       p.finalAnswer = undefined;
     }
@@ -760,6 +777,34 @@ export class GameEngine {
     room.phase = pack.rounds[0].isFinal ? 'FINAL_TOPICS' : 'BOARD';
     this.emitEvent(room, `Следующая игра серии: ${pack.title}`, 'info');
     return { ok: true };
+  }
+
+  public expireTimer(code: string): boolean {
+    const room = this.getRoom(code);
+    if (!room || room.timerEndsAt === null) return false;
+    if (Date.now() < room.timerEndsAt) return false;
+
+    if (room.phase === 'BUZZ_OPEN') {
+      room.timerEndsAt = null;
+      room.timerLabel = null;
+      room.phase = 'REVEAL';
+      this.emitEvent(room, 'Время на кнопку вышло!', 'warn');
+      return true;
+    }
+    if (room.phase === 'ANSWERING') {
+      room.timerEndsAt = null;
+      room.timerLabel = 'Время вышло';
+      this.emitEvent(room, 'Время на ответ вышло! Решение за ведущим.', 'warn');
+      return true;
+    }
+    if (room.phase === 'FINAL_QUESTION') {
+      room.timerEndsAt = null;
+      room.timerLabel = null;
+      room.phase = 'FINAL_ANSWERS';
+      this.emitEvent(room, 'Время финала вышло! Открываем ответы.', 'warn');
+      return true;
+    }
+    return false;
   }
 
   public adjustScore(
@@ -839,6 +884,7 @@ export class GameEngine {
         triedQuestion: p.triedQuestion,
         finalBetPlaced: p.finalBetPlaced,
         finalAnswerSubmitted: p.finalAnswerSubmitted,
+        finalJudged: p.finalJudged,
         finalBet: canSeeFinal ? p.finalBet : undefined,
         finalAnswer: canSeeFinal ? p.finalAnswer : undefined,
       };

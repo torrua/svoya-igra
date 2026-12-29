@@ -84,6 +84,7 @@ export interface PlayerState {
   triedQuestion: boolean;
   finalBetPlaced: boolean;
   finalAnswerSubmitted: boolean;
+  finalJudged?: boolean;
   finalBet?: number;       // revealed only in FINAL_ANSWERS / host
   finalAnswer?: string;    // revealed only in FINAL_ANSWERS / host
 }

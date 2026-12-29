@@ -15,11 +15,19 @@ export function Board({ board, canSelect, onSelect }: BoardProps) {
     );
   }
 
+  const maxCols = Math.max(1, ...board.map((t) => t.cells.length));
+
   return (
     <div className="si-panel rounded-2xl p-3 sm:p-4 overflow-x-auto">
       <div className="min-w-[640px] flex flex-col gap-2">
         {board.map((theme, tIdx) => (
-          <div key={`${theme.name}-${tIdx}`} className="grid grid-cols-[minmax(180px,2fr)_repeat(5,minmax(76px,1fr))] gap-2 items-stretch">
+          <div
+            key={`${theme.name}-${tIdx}`}
+            className="grid gap-2 items-stretch"
+            style={{
+              gridTemplateColumns: `minmax(180px, 2fr) repeat(${maxCols}, minmax(76px, 1fr))`,
+            }}
+          >
             <div className="flex items-center px-3 py-3 rounded-xl bg-[#0a1d4f]/90 border border-amber-300/25 font-semibold text-sm sm:text-base uppercase tracking-wide text-amber-100 leading-tight">
               {theme.name}
             </div>

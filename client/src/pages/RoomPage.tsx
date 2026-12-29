@@ -429,23 +429,31 @@ export function RoomPage({ code }: { code: string }) {
                     </div>
                   </div>
                   {isHost && (
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        onClick={() => emit('final:judge', { playerId: p.id, correct: true })}
-                        className="rounded-lg px-3 py-1.5 bg-emerald-500 text-slate-950 font-bold text-xs inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <Check className="w-3.5 h-3.5" />
-                        Верно
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => emit('final:judge', { playerId: p.id, correct: false })}
-                        className="rounded-lg px-3 py-1.5 bg-rose-500 text-white font-bold text-xs inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                        Неверно
-                      </button>
+                    <div className="flex gap-2 items-center">
+                      {p.finalJudged ? (
+                        <span className="text-xs font-semibold text-emerald-300 px-2.5 py-1 rounded-lg bg-emerald-950/50 border border-emerald-400/30">
+                          Оценено
+                        </span>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => emit('final:judge', { playerId: p.id, correct: true })}
+                            className="rounded-lg px-3 py-1.5 bg-emerald-500 text-slate-950 font-bold text-xs inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                            Верно
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => emit('final:judge', { playerId: p.id, correct: false })}
+                            className="rounded-lg px-3 py-1.5 bg-rose-500 text-white font-bold text-xs inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                            Неверно
+                          </button>
+                        </>
+                      )}
                     </div>
                   )}
                 </div>

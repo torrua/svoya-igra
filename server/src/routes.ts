@@ -206,51 +206,64 @@ export async function registerRoutes(
   });
 
   // ---- Rooms ----
-  app.get('/api/rooms', async () => {
+  // Only expose active room list to authorized hosts/admins so private room codes aren't leaked.
+  app.get('/api/rooms', async (req) => {
+    if (!isAuthorized(req, config)) {
+      return { rooms: [] };
+    }
     return { rooms: engine.listRooms() };
   });
 
-  app.post('/api/rooms', async (req, reply) => {
-    const parsed = createRoomSchema.safeParse(req.body);
-    if (!parsed.success) {
-      return reply.code(400).send({ error: 'Некорректные параметры комнаты' });
-    }
-
-    const { hostName, packId, seriesId } = parsed.data;
-    if (seriesId) {
-      const series = db.getSeries(seriesId);
-      if (!series || series.packs.length === 0) {
-        return reply.code(404).send({ error: 'Серия не найдена или в ней нет паков' });
+  app.post(
+    '/api/rooms',
+    { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      const parsed = createRoomSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return reply.code(400).send({ error: 'Некорректные параметры комнаты' });
       }
-      const loaded = series.packs
-        .map((p) => db.getPack(p.id))
-        .filter((p): p is NonNullable<typeof p> => Boolean(p))
-        .map((p) => ({ id: p.summary.id, data: p.data }));
 
-      if (loaded.length === 0) {
-        return reply.code(404).send({ error: 'Не удалось загрузить паки серии' });
+      const { hostName, packId, seriesId } = parsed.data;
+      try {
+        if (seriesId) {
+          const series = db.getSeries(seriesId);
+          if (!series || series.packs.length === 0) {
+            return reply.code(404).send({ error: 'Серия не найдена или в ней нет паков' });
+          }
+          const loaded = series.packs
+            .map((p) => db.getPack(p.id))
+            .filter((p): p is NonNullable<typeof p> => Boolean(p))
+            .map((p) => ({ id: p.summary.id, data: p.data }));
+
+          if (loaded.length === 0) {
+            return reply.code(404).send({ error: 'Не удалось загрузить паки серии' });
+          }
+          const { room, hostToken } = engine.createRoom({
+            hostName,
+            packs: loaded,
+            seriesId: series.id,
+            seriesTitle: series.title,
+          });
+          return reply.code(201).send({ code: room.code, hostToken });
+        }
+
+        if (packId) {
+          const pack = db.getPack(packId);
+          if (!pack) {
+            return reply.code(404).send({ error: 'Пакет не найден' });
+          }
+          const { room, hostToken } = engine.createRoom({
+            hostName,
+            packs: [{ id: pack.summary.id, data: pack.data }],
+          });
+          return reply.code(201).send({ code: room.code, hostToken });
+        }
+
+        return reply.code(400).send({ error: 'Выберите пакет или серию игр' });
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Не удалось создать комнату';
+        return reply.code(429).send({ error: message });
       }
-      const { room, hostToken } = engine.createRoom({
-        hostName,
-        packs: loaded,
-        seriesId: series.id,
-        seriesTitle: series.title,
-      });
-      return reply.code(201).send({ code: room.code, hostToken });
     }
-
-    if (packId) {
-      const pack = db.getPack(packId);
-      if (!pack) {
-        return reply.code(404).send({ error: 'Пакет не найден' });
-      }
-      const { room, hostToken } = engine.createRoom({
-        hostName,
-        packs: [{ id: pack.summary.id, data: pack.data }],
-      });
-      return reply.code(201).send({ code: room.code, hostToken });
-    }
-
-    return reply.code(400).send({ error: 'Выберите пакет или серию игр' });
-  });
+  );
 }

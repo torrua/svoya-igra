@@ -11,10 +11,56 @@ interface SocketSession {
 
 export function registerSocketHandlers(io: Server, engine: GameEngine): void {
   const sessions = new Map<string, SocketSession>();
+  const roomTimers = new Map<string, NodeJS.Timeout>();
+  const socketRate = new Map<string, { windowStart: number; count: number; joinWindowStart: number; joinCount: number }>();
+
+  const allowSocketEvent = (sid: string, isJoin = false): boolean => {
+    const now = Date.now();
+    let rec = socketRate.get(sid);
+    if (!rec) {
+      rec = { windowStart: now, count: 0, joinWindowStart: now, joinCount: 0 };
+      socketRate.set(sid, rec);
+    }
+    if (isJoin) {
+      if (now - rec.joinWindowStart > 10000) {
+        rec.joinWindowStart = now;
+        rec.joinCount = 0;
+      }
+      rec.joinCount += 1;
+      return rec.joinCount <= 8;
+    }
+    if (now - rec.windowStart > 5000) {
+      rec.windowStart = now;
+      rec.count = 0;
+    }
+    rec.count += 1;
+    return rec.count <= 30;
+  };
+
+  const syncRoomTimer = (code: string) => {
+    const upper = code.toUpperCase();
+    const existing = roomTimers.get(upper);
+    if (existing) {
+      clearTimeout(existing);
+      roomTimers.delete(upper);
+    }
+    const room = engine.getRoom(upper);
+    if (!room || room.timerEndsAt === null) return;
+    const delay = Math.max(50, room.timerEndsAt - Date.now());
+    const t = setTimeout(() => {
+      roomTimers.delete(upper);
+      if (engine.expireTimer(upper)) {
+        broadcastRoom(upper);
+      }
+    }, delay);
+    t.unref();
+    roomTimers.set(upper, t);
+  };
 
   const broadcastRoom = (code: string) => {
     const room = engine.getRoom(code);
     if (!room) return;
+    syncRoomTimer(code);
     const sockets = io.sockets.adapter.rooms.get(code.toUpperCase());
     if (!sockets) return;
 
@@ -38,6 +84,10 @@ export function registerSocketHandlers(io: Server, engine: GameEngine): void {
         },
         cb?: (res: JoinResult) => void
       ) => {
+        if (!allowSocketEvent(socket.id, true)) {
+          cb?.({ ok: false, error: 'Слишком много попыток входа. Подождите немного.' });
+          return;
+        }
         const code = String(payload?.code || '').trim().toUpperCase();
         const role =
           payload?.role === 'host' || payload?.role === 'spectator' ? payload.role : 'player';
@@ -82,6 +132,10 @@ export function registerSocketHandlers(io: Server, engine: GameEngine): void {
       fn: (sess: SocketSession) => ActionResult,
       cb?: (res: ActionResult) => void
     ) => {
+      if (!allowSocketEvent(socket.id)) {
+        cb?.({ ok: false, error: 'Слишком много запросов' });
+        return;
+      }
       const sess = sessions.get(socket.id);
       if (!sess) {
         cb?.({ ok: false, error: 'Вы не в комнате' });
@@ -269,6 +323,7 @@ export function registerSocketHandlers(io: Server, engine: GameEngine): void {
     );
 
     socket.on('ping:report', (payload: { pingMs?: number }) => {
+      if (!allowSocketEvent(socket.id)) return;
       const sess = sessions.get(socket.id);
       if (sess?.playerId && typeof payload?.pingMs === 'number') {
         engine.updatePing(sess.roomCode, sess.playerId, payload.pingMs);
@@ -276,10 +331,12 @@ export function registerSocketHandlers(io: Server, engine: GameEngine): void {
     });
 
     socket.on('ping:echo', (ts: number, cb?: (t: number) => void) => {
+      if (!allowSocketEvent(socket.id)) return;
       cb?.(ts);
     });
 
     socket.on('disconnect', () => {
+      socketRate.delete(socket.id);
       const sess = sessions.get(socket.id);
       if (sess) {
         engine.disconnectSocket(sess.roomCode, socket.id);

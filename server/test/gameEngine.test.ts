@@ -118,3 +118,79 @@ test('full game flow: join, false start, buzzer, judge, reconnect, series progre
   assert.equal(rejoined.ok, true);
   assert.equal(rejoined.playerId, p2.playerId);
 });
+
+test('finalJudged prevents double-scoring and expireTimer advances phase', () => {
+  const engine = new GameEngine();
+  const { room, hostToken } = engine.createRoom({
+    hostName: 'Ведущий',
+    packs: [
+      {
+        id: 'pf',
+        data: {
+          title: 'Финал-тест',
+          author: 'Tester',
+          rounds: [
+            {
+              name: 'Финал',
+              isFinal: true,
+              themes: [
+                {
+                  name: 'Тема 1',
+                  questions: [
+                    {
+                      id: 'f1',
+                      price: 0,
+                      kind: 'simple',
+                      scenario: [{ type: 'text', content: 'Q1' }],
+                      answer: [],
+                      rightAnswers: ['A1'],
+                      wrongAnswers: [],
+                    },
+                  ],
+                },
+                {
+                  name: 'Тема 2',
+                  questions: [
+                    {
+                      id: 'f2',
+                      price: 0,
+                      kind: 'simple',
+                      scenario: [{ type: 'text', content: 'Q2' }],
+                      answer: [],
+                      rightAnswers: ['A2'],
+                      wrongAnswers: [],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      },
+    ],
+  });
+
+  const p1 = engine.joinRoom({ code: room.code, name: 'Игрок', role: 'player', socketId: 's1' });
+  assert.ok(p1.ok && p1.playerId);
+  engine.startGame(room.code, hostToken);
+  assert.equal(room.phase, 'FINAL_TOPICS');
+
+  engine.adjustScore(room.code, hostToken, p1.playerId, 500);
+  engine.toggleFinalTopic(room.code, hostToken, 1);
+  assert.equal(room.phase, 'FINAL_BETS');
+
+  assert.equal(engine.submitFinalBet(room.code, p1.playerId, 200).ok, true);
+  assert.equal(engine.showFinalQuestion(room.code, hostToken).ok, true);
+  assert.equal(room.phase, 'FINAL_QUESTION');
+
+  // Force timer expiry -> FINAL_ANSWERS
+  room.timerEndsAt = Date.now() - 10;
+  assert.equal(engine.expireTimer(room.code), true);
+  assert.equal(room.phase, 'FINAL_ANSWERS');
+
+  // First judge succeeds, second judge is rejected
+  assert.equal(engine.judgeFinalPlayer(room.code, hostToken, p1.playerId, true).ok, true);
+  assert.equal(room.players.get(p1.playerId)?.score, 700);
+  assert.equal(engine.judgeFinalPlayer(room.code, hostToken, p1.playerId, true).ok, false);
+  assert.equal(room.players.get(p1.playerId)?.score, 700);
+});
