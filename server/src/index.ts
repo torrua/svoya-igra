@@ -72,7 +72,14 @@ async function main() {
     },
   });
 
-  await registerRoutes(app, { config, db, engine });
+  let closeRoomFn: (code: string) => boolean = (code) => engine.deleteRoom(code);
+
+  await registerRoutes(app, {
+    config,
+    db,
+    engine,
+    closeRoom: (code) => closeRoomFn(code),
+  });
 
   // Serve built React SPA in production (single container!)
   const clientDist = path.resolve(process.cwd(), 'dist', 'client');
@@ -100,7 +107,8 @@ async function main() {
     pingTimeout: 10000,
   });
 
-  registerSocketHandlers(io, engine);
+  const { closeRoom } = registerSocketHandlers(io, engine);
+  closeRoomFn = closeRoom;
 
   // Periodic cleanup of abandoned rooms every 30 min
   const cleanupTimer = setInterval(() => {

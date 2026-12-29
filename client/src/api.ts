@@ -57,4 +57,8 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  deleteRoom: (code: string) =>
+    requestJson<{ ok: boolean }>(`/api/rooms/${encodeURIComponent(code)}`, {
+      method: 'DELETE',
+    }),
 };

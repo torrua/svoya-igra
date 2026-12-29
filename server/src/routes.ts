@@ -47,9 +47,14 @@ function safeRemoveMediaDir(mediaRoot: string, packId: string): void {
 
 export async function registerRoutes(
   app: FastifyInstance,
-  deps: { config: AppConfig; db: AppDatabase; engine: GameEngine }
+  deps: {
+    config: AppConfig;
+    db: AppDatabase;
+    engine: GameEngine;
+    closeRoom: (code: string) => boolean;
+  }
 ): Promise<void> {
-  const { config, db, engine } = deps;
+  const { config, db, engine, closeRoom } = deps;
 
   app.get('/api/health', async () => {
     return { ok: true, status: 'up', timestamp: new Date().toISOString() };
@@ -266,4 +271,18 @@ export async function registerRoutes(
       }
     }
   );
+
+  app.delete('/api/rooms/:code', async (req, reply) => {
+    if (!requireAuth(req, reply, config)) return;
+    const { code } = req.params as { code: string };
+    const clean = String(code || '').trim().toUpperCase();
+    if (!/^[A-Z0-9]{4,8}$/.test(clean)) {
+      return reply.code(400).send({ error: 'Некорректный код комнаты' });
+    }
+    const closed = closeRoom(clean);
+    if (!closed) {
+      return reply.code(404).send({ error: 'Комната не найдена' });
+    }
+    return { ok: true };
+  });
 }

@@ -142,6 +142,10 @@ export class GameEngine {
     return this.rooms.get(code.toUpperCase());
   }
 
+  public deleteRoom(code: string): boolean {
+    return this.rooms.delete(code.toUpperCase());
+  }
+
   public listRooms(): RoomSummary[] {
     return [...this.rooms.values()]
       .sort((a, b) => b.lastActivityAt - a.lastActivityAt)

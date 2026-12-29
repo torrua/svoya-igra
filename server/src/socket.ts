@@ -9,7 +9,10 @@ interface SocketSession {
   token: string | null;
 }
 
-export function registerSocketHandlers(io: Server, engine: GameEngine): void {
+export function registerSocketHandlers(
+  io: Server,
+  engine: GameEngine
+): { closeRoom: (code: string) => boolean } {
   const sessions = new Map<string, SocketSession>();
   const roomTimers = new Map<string, NodeJS.Timeout>();
   const socketRate = new Map<string, { windowStart: number; count: number; joinWindowStart: number; joinCount: number }>();
@@ -345,4 +348,28 @@ export function registerSocketHandlers(io: Server, engine: GameEngine): void {
       }
     });
   });
+
+  return {
+    closeRoom(code: string): boolean {
+      const upper = code.toUpperCase();
+      const timer = roomTimers.get(upper);
+      if (timer) {
+        clearTimeout(timer);
+        roomTimers.delete(upper);
+      }
+      const deleted = engine.deleteRoom(upper);
+      if (!deleted) return false;
+
+      io.to(upper).emit('room:closed', { code: upper });
+      const sockets = io.sockets.adapter.rooms.get(upper);
+      if (sockets) {
+        for (const sid of sockets) {
+          const s = io.sockets.sockets.get(sid);
+          s?.leave(upper);
+          sessions.delete(sid);
+        }
+      }
+      return true;
+    },
+  };
 }

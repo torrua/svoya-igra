@@ -1,8 +1,17 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Layers, Lock, Plus, Trash2, Upload } from 'lucide-react';
+import { ArrowLeft, Trash2, Upload } from 'lucide-react';
 import type { PackSummary, SeriesSummary } from '../../../shared/types';
 import { api } from '../api';
 import { navigate } from '../App';
+
+function pluralRu(n: number, one: string, few: string, many: string): string {
+  const mod100 = Math.abs(n) % 100;
+  const mod10 = mod100 % 10;
+  if (mod100 >= 11 && mod100 <= 14) return many;
+  if (mod10 === 1) return one;
+  if (mod10 >= 2 && mod10 <= 4) return few;
+  return many;
+}
 
 export function LibraryPage() {
   const [passwordRequired, setPasswordRequired] = useState(false);
@@ -115,27 +124,32 @@ export function LibraryPage() {
   };
 
   return (
-    <div className="max-w-5xl mx-auto px-4 py-8 flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="max-w-4xl mx-auto px-4 py-8 sm:py-12 flex flex-col gap-6">
+      <header className="flex items-center justify-between gap-4 pb-5 border-b border-[#2a52ad]">
+        <div className="min-w-0">
+          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight si-gold">
+            Библиотека
+          </h1>
+          <p className="text-sm text-slate-300 mt-0.5 hidden sm:block">
+            Управление пакетами .siq и сериями игр
+          </p>
+        </div>
         <button
           type="button"
           onClick={() => navigate('/')}
-          className="inline-flex items-center gap-2 text-amber-200 hover:text-amber-100 font-semibold text-sm cursor-pointer"
+          className="si-btn-nav rounded-md px-3.5 py-1.5 text-sm inline-flex items-center gap-1.5 cursor-pointer shrink-0"
         >
-          <ArrowLeft className="w-4 h-4" />
-          На главную
+          <ArrowLeft className="w-3.5 h-3.5" />
+          Назад
         </button>
-        <h1 className="text-2xl sm:text-3xl font-black si-gold">
-          Библиотека паков и серий
-        </h1>
-      </div>
+      </header>
 
       {status && (
         <div
-          className={`rounded-xl px-4 py-3 text-sm border ${
+          className={`rounded-md px-3.5 py-2.5 text-sm border ${
             status.tone === 'ok'
-              ? 'bg-emerald-950/60 border-emerald-400/40 text-emerald-200'
-              : 'bg-rose-950/60 border-rose-400/40 text-rose-200'
+              ? 'bg-emerald-950/50 border-emerald-900 text-emerald-200'
+              : 'bg-red-950/50 border-red-900 text-red-200'
           }`}
         >
           {status.text}
@@ -143,135 +157,144 @@ export function LibraryPage() {
       )}
 
       {passwordRequired && !authorized ? (
-        <form onSubmit={handleLogin} className="si-panel rounded-2xl p-6 max-w-md mx-auto w-full flex flex-col gap-4">
-          <div className="flex items-center gap-2 text-amber-300 font-bold text-lg">
-            <Lock className="w-5 h-5" />
-            Вход для управления паками
+        <form onSubmit={handleLogin} className="si-panel rounded-lg p-5 max-w-sm mx-auto w-full flex flex-col gap-4">
+          <div>
+            <h2 className="text-base font-semibold text-zinc-100">Вход для загрузки</h2>
+            <p className="text-xs text-zinc-400 mt-0.5">
+              Введите пароль из <code className="font-mono text-zinc-300">UPLOAD_PASSWORD</code>
+            </p>
           </div>
-          <p className="text-sm text-slate-300">
-            Введите пароль из переменной окружения <code className="text-amber-200">UPLOAD_PASSWORD</code>.
-          </p>
           <input
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="Пароль"
-            className="rounded-xl bg-slate-950/60 border border-amber-300/30 px-3.5 py-2.5 text-white"
+            className="rounded-md bg-[#0b1f54] border border-[#2a52ad] px-3 py-2 text-sm text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-[#facc15]"
           />
-          <button type="submit" className="si-btn-gold rounded-xl py-2.5 cursor-pointer">
+          <button
+            type="submit"
+            disabled={!password.trim()}
+            className="si-btn-gold rounded-md py-2 text-sm cursor-pointer"
+          >
             Разблокировать
           </button>
         </form>
       ) : (
         <>
-          <div className="si-panel rounded-2xl p-6 flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <h2 className="text-lg font-bold text-white flex items-center gap-2">
-                <Upload className="w-5 h-5 text-amber-300" />
-                Загрузить пакет (.siq)
-              </h2>
-              <p className="text-xs text-slate-300 mt-1">
-                Архив проверяется на безопасность: только JPG/PNG/GIF/WebP, MP3/OGG/WAV/M4A, MP4/WebM/MOV.
+          <section className="si-panel rounded-lg p-5 flex flex-wrap items-center justify-between gap-4">
+            <div className="min-w-0">
+              <h2 className="text-base font-semibold text-zinc-100">Загрузить пакет (.siq)</h2>
+              <p className="text-xs text-zinc-400 mt-0.5">
+                JPG, PNG, GIF, WebP, MP3, OGG, WAV, M4A, MP4, WebM, MOV
               </p>
             </div>
-            <label className="si-btn-gold rounded-xl px-5 py-2.5 text-sm cursor-pointer inline-flex items-center gap-2">
+            <label className="si-btn-gold rounded-md px-4 py-2 text-sm cursor-pointer inline-flex items-center gap-2 shrink-0">
               <Upload className="w-4 h-4" />
-              {uploading ? 'Распаковка...' : 'Выбрать .siq файл'}
+              {uploading ? 'Загрузка...' : 'Выбрать .siq'}
               <input
                 type="file"
                 accept=".siq"
                 disabled={uploading}
                 onChange={handleUpload}
-                className="hidden"
+                className="sr-only"
               />
             </label>
-          </div>
+          </section>
 
-          <section className="si-panel rounded-2xl p-6 flex flex-col gap-4">
-            <h2 className="text-lg font-bold text-white">Загруженные пакеты ({packs.length})</h2>
+          <section className="si-panel rounded-lg overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-[#2a52ad] flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-slate-100">Пакеты</h2>
+              <span className="text-xs font-mono text-slate-300 tabular-nums">{packs.length}</span>
+            </div>
+
             {packs.length === 0 ? (
-              <p className="text-sm text-slate-400">Пока нет ни одного пакета.</p>
+              <p className="px-5 py-6 text-sm text-slate-300">Пока нет ни одного пакета.</p>
             ) : (
-              <div className="grid sm:grid-cols-2 gap-3">
+              <div className="divide-y divide-[#23479a]">
                 {packs.map((p) => (
                   <div
                     key={p.id}
-                    className="rounded-xl bg-slate-950/45 border border-amber-300/20 p-4 flex items-start justify-between gap-3"
+                    className="px-5 py-3.5 flex items-center justify-between gap-4 hover:bg-[#1a3f96]/60 transition-colors"
                   >
                     <div className="min-w-0">
-                      <div className="font-bold text-white truncate">{p.title}</div>
-                      <div className="text-xs text-slate-400 mt-0.5">
-                        Автор: {p.author} · {p.roundCount} р. / {p.questionCount} вопр.
-                      </div>
+                      <div className="font-medium text-sm text-slate-100 truncate">{p.title}</div>
+                      {p.author && p.author !== p.title && (
+                        <div className="text-xs text-slate-300 mt-0.5">
+                          {p.author}
+                        </div>
+                      )}
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => handleDeletePack(p.id, p.title)}
-                      className="text-slate-400 hover:text-rose-400 p-1 cursor-pointer shrink-0"
-                      title="Удалить пакет"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    <div className="flex items-center gap-3 shrink-0">
+                      <span className="font-mono tabular-nums text-xs text-amber-300 bg-[#193e99] border border-[#3a66cc] rounded-md px-2.5 py-1 whitespace-nowrap">
+                        {p.roundCount} {pluralRu(p.roundCount, 'раунд', 'раунда', 'раундов')} ·{' '}
+                        {p.questionCount} {pluralRu(p.questionCount, 'вопрос', 'вопроса', 'вопросов')}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleDeletePack(p.id, p.title)}
+                        className="text-zinc-500 hover:text-red-400 p-1 cursor-pointer transition-colors"
+                        title="Удалить пакет"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
             )}
           </section>
 
-          <section className="si-panel rounded-2xl p-6 flex flex-col gap-4">
-            <h2 className="text-lg font-bold text-white flex items-center gap-2">
-              <Layers className="w-5 h-5 text-sky-300" />
-              Серии игр ({series.length})
-            </h2>
+          <section className="si-panel rounded-lg overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-[#2a52ad] flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-slate-100">Серии игр</h2>
+              <span className="text-xs font-mono text-slate-300 tabular-nums">{series.length}</span>
+            </div>
 
-            <form onSubmit={handleCreateSeries} className="flex flex-wrap gap-2">
+            <form onSubmit={handleCreateSeries} className="p-5 border-b border-[#2a52ad] flex flex-wrap gap-2">
               <input
                 type="text"
-                placeholder="Название серии (например, Сезон 1)"
+                placeholder="Название серии"
                 value={newSeriesTitle}
                 onChange={(e) => setNewSeriesTitle(e.target.value)}
-                className="flex-1 min-w-[200px] rounded-xl bg-slate-950/60 border border-amber-300/30 px-3.5 py-2 text-sm text-white"
+                className="flex-1 min-w-[180px] rounded-md bg-[#0b1f54] border border-[#2a52ad] px-3 py-2 text-sm text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-[#facc15]"
               />
               <input
                 type="text"
                 placeholder="Описание (необязательно)"
                 value={newSeriesDesc}
                 onChange={(e) => setNewSeriesDesc(e.target.value)}
-                className="flex-1 min-w-[180px] rounded-xl bg-slate-950/60 border border-amber-300/30 px-3.5 py-2 text-sm text-white"
+                className="flex-1 min-w-[180px] rounded-md bg-[#0b1f54] border border-[#2a52ad] px-3 py-2 text-sm text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-[#facc15]"
               />
               <button
                 type="submit"
-                className="si-btn-gold rounded-xl px-4 py-2 text-sm inline-flex items-center gap-1.5 cursor-pointer"
+                disabled={!newSeriesTitle.trim()}
+                className="si-btn-gold rounded-md px-4 py-2 text-sm cursor-pointer shrink-0"
               >
-                <Plus className="w-4 h-4" />
                 Создать серию
               </button>
             </form>
 
             {series.length === 0 ? (
-              <p className="text-sm text-slate-400">
-                Создайте серию, чтобы объединить несколько паков в турнир с общим счётом.
+              <p className="px-5 py-6 text-sm text-slate-300">
+                Объедините несколько паков в серию для турнира с общим счётом.
               </p>
             ) : (
-              <div className="flex flex-col gap-4">
+              <div className="divide-y divide-[#23479a]">
                 {series.map((s) => {
                   const selectedIds = new Set(s.packs.map((p) => p.id));
                   return (
-                    <div
-                      key={s.id}
-                      className="rounded-xl bg-slate-950/45 border border-sky-400/25 p-4 flex flex-col gap-3"
-                    >
+                    <div key={s.id} className="px-5 py-4 flex flex-col gap-3">
                       <div className="flex items-start justify-between gap-2">
                         <div>
-                          <div className="font-bold text-white text-base">{s.title}</div>
+                          <div className="font-medium text-sm text-zinc-100">{s.title}</div>
                           {s.description && (
-                            <div className="text-xs text-slate-400">{s.description}</div>
+                            <div className="text-xs text-zinc-500">{s.description}</div>
                           )}
                         </div>
                         <button
                           type="button"
                           onClick={() => handleDeleteSeries(s.id, s.title)}
-                          className="text-slate-400 hover:text-rose-400 p-1 cursor-pointer"
+                          className="text-zinc-500 hover:text-red-400 p-1 cursor-pointer transition-colors"
                           title="Удалить серию"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -279,7 +302,7 @@ export function LibraryPage() {
                       </div>
 
                       {packs.length === 0 ? (
-                        <div className="text-xs text-slate-400">
+                        <div className="text-xs text-zinc-500">
                           Загрузите пакеты выше, чтобы добавить их в серию.
                         </div>
                       ) : (
@@ -292,10 +315,10 @@ export function LibraryPage() {
                                 key={p.id}
                                 type="button"
                                 onClick={() => togglePackInSeries(s, p.id)}
-                                className={`rounded-lg px-3 py-1.5 text-xs font-semibold border cursor-pointer ${
+                                className={`rounded-md px-2.5 py-1 text-xs font-medium border cursor-pointer transition-colors ${
                                   active
-                                    ? 'bg-sky-500/25 border-sky-300 text-sky-100'
-                                    : 'bg-slate-900/60 border-slate-700 text-slate-400 hover:text-white'
+                                    ? 'bg-[#facc15] border-[#facc15] text-[#071436]'
+                                    : 'bg-[#0b1f54] border-[#2a52ad] text-slate-300 hover:border-[#3457b3] hover:text-white'
                                 }`}
                               >
                                 {active ? `${order + 1}. ` : '+ '}

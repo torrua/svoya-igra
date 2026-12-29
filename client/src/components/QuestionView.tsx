@@ -1,5 +1,4 @@
 import type { ActiveQuestionPublic, QuestionAtom, RoomPhase } from '../../../shared/types';
-import { Sparkles, Volume2 } from 'lucide-react';
 
 interface QuestionViewProps {
   question: ActiveQuestionPublic;
@@ -15,17 +14,14 @@ function AtomRenderer({ atom }: { atom: QuestionAtom }) {
       <img
         src={atom.content}
         alt="Изображение к вопросу"
-        className="max-h-[46vh] w-auto max-w-full rounded-xl border border-amber-300/30 shadow-lg object-contain mx-auto"
+        className="max-h-[46vh] w-auto max-w-full rounded-md border border-[#2a52ad] object-contain mx-auto"
       />
     );
   }
   if (atom.type === 'audio') {
     return (
-      <div className="flex flex-col items-center gap-2 w-full max-w-md mx-auto bg-slate-950/40 border border-amber-300/25 rounded-xl p-4">
-        <div className="flex items-center gap-2 text-amber-300 text-sm font-medium">
-          <Volume2 className="w-4 h-4" />
-          Аудиовопрос
-        </div>
+      <div className="flex flex-col items-center gap-2 w-full max-w-md mx-auto bg-[#0b1f54] border border-[#2a52ad] rounded-md p-4">
+        <div className="text-slate-300 text-xs font-medium">Аудиовопрос</div>
         <audio src={atom.content} controls autoPlay className="w-full" />
       </div>
     );
@@ -37,12 +33,12 @@ function AtomRenderer({ atom }: { atom: QuestionAtom }) {
         controls
         autoPlay
         playsInline
-        className="max-h-[48vh] w-full max-w-3xl rounded-xl border border-amber-300/30 shadow-lg mx-auto bg-black"
+        className="max-h-[48vh] w-full max-w-3xl rounded-md border border-[#2a52ad] mx-auto bg-black"
       />
     );
   }
   return (
-    <p className="text-xl sm:text-3xl font-semibold text-center leading-snug text-white whitespace-pre-line">
+    <p className="text-xl sm:text-3xl font-semibold text-center leading-snug text-slate-50 whitespace-pre-line">
       {atom.content}
     </p>
   );
@@ -56,45 +52,64 @@ export function QuestionView({
   timerLabel,
 }: QuestionViewProps) {
   const isSpecialWaiting = phase === 'CAT_SELECT' || phase === 'AUCTION';
+  const maxTimerSec = phase === 'FINAL_QUESTION' ? 30 : 10;
+  const progressPct =
+    timerRemainingSec !== null ? Math.min(100, Math.max(0, (timerRemainingSec / maxTimerSec) * 100)) : 0;
 
   return (
-    <div className="si-panel rounded-2xl p-5 sm:p-8 flex flex-col gap-5 min-h-[320px] justify-between">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-300/20 pb-3">
-        <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-xs uppercase tracking-wider px-2.5 py-1 rounded-full bg-amber-400/15 text-amber-300 border border-amber-400/30 font-semibold">
-            {question.themeName}
-          </span>
-          <span className="si-gold text-xl font-extrabold">{question.price}</span>
-          {question.kind === 'cat' && (
-            <span className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-full bg-purple-500/20 text-purple-200 border border-purple-400/40 font-semibold">
-              <Sparkles className="w-3.5 h-3.5" />
-              Кот в мешке{question.catTheme ? `: ${question.catTheme}` : ''}
-            </span>
-          )}
-          {question.kind === 'auction' && (
-            <span className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-full bg-orange-500/20 text-orange-200 border border-orange-400/40 font-semibold">
-              Аукцион
-            </span>
+    <div className="si-panel rounded-lg overflow-hidden flex flex-col min-h-[300px]">
+      {timerRemainingSec !== null && timerRemainingSec >= 0 && (
+        <div className="h-1 w-full bg-[#0b1f54]">
+          <div
+            className={`h-full transition-[width] duration-200 ${
+              timerRemainingSec <= 3 ? 'bg-rose-500' : 'bg-[#facc15]'
+            }`}
+            style={{ width: `${progressPct}%` }}
+          />
+        </div>
+      )}
+
+      {(question.kind === 'cat' ||
+        question.kind === 'auction' ||
+        (timerRemainingSec !== null && timerRemainingSec >= 0)) && (
+        <div className="px-5 py-3 border-b border-[#2a52ad] flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            {question.kind === 'cat' && (
+              <span className="text-xs px-2 py-0.5 rounded-md bg-[#193e99] text-amber-200 border border-[#3a66cc] font-medium">
+                Кот в мешке{question.catTheme ? `: ${question.catTheme}` : ''}
+              </span>
+            )}
+            {question.kind === 'auction' && (
+              <span className="text-xs px-2 py-0.5 rounded-md bg-[#193e99] text-amber-200 border border-[#3a66cc] font-medium">
+                Аукцион
+              </span>
+            )}
+          </div>
+
+          {timerRemainingSec !== null && timerRemainingSec >= 0 && (
+            <div className="flex items-center gap-2 ml-auto">
+              {timerLabel && <span className="text-xs text-slate-300">{timerLabel}</span>}
+              <span
+                className={`font-mono tabular-nums text-sm font-semibold px-2 py-0.5 rounded-md bg-[#0b1f54] border ${
+                  timerRemainingSec <= 3
+                    ? 'border-rose-500/60 text-rose-300'
+                    : 'border-[#2a52ad] text-slate-200'
+                }`}
+              >
+                {timerRemainingSec}с
+              </span>
+            </div>
           )}
         </div>
+      )}
 
-        {timerRemainingSec !== null && timerRemainingSec >= 0 && (
-          <div className="flex items-center gap-2">
-            {timerLabel && <span className="text-xs text-slate-300">{timerLabel}</span>}
-            <span className="font-mono text-lg font-bold px-2.5 py-0.5 rounded-lg bg-slate-950/60 border border-amber-300/40 text-amber-300 min-w-[3rem] text-center">
-              {timerRemainingSec}с
-            </span>
-          </div>
-        )}
-      </div>
-
-      <div className="flex-1 flex flex-col justify-center gap-5 py-2">
+      <div className="flex-1 flex flex-col justify-center gap-5 p-6 sm:p-8">
         {isSpecialWaiting ? (
-          <div className="text-center py-8">
-            <div className="text-3xl sm:text-4xl font-extrabold si-gold mb-2">
-              {phase === 'CAT_SELECT' ? 'КОТ В МЕШКЕ' : 'ВОПРОС-АУКЦИОН'}
+          <div className="text-center py-6">
+            <div className="text-2xl sm:text-3xl font-bold si-gold mb-2">
+              {phase === 'CAT_SELECT' ? 'Кот в мешке' : 'Вопрос-аукцион'}
             </div>
-            <p className="text-slate-300">
+            <p className="text-sm text-slate-300">
               {phase === 'CAT_SELECT'
                 ? 'Ведущий назначает игрока и стоимость вопроса.'
                 : 'Ведущий назначает победителя торгов и ставку.'}
@@ -106,12 +121,9 @@ export function QuestionView({
       </div>
 
       {showAnswer && (question.rightAnswers?.length || question.answer?.length) ? (
-        <div className="mt-2 pt-4 border-t border-emerald-400/30 bg-emerald-950/30 rounded-xl p-4 flex flex-col gap-2">
-          <div className="text-xs uppercase tracking-wider text-emerald-300 font-bold">
-            Ответ
-          </div>
+        <div className="border-t border-emerald-700/70 bg-emerald-950/40 px-6 py-5 flex flex-col items-center text-center gap-1.5">
           {question.rightAnswers && question.rightAnswers.length > 0 && (
-            <div className="text-lg sm:text-xl font-bold text-emerald-100">
+            <div className="text-2xl sm:text-3xl font-bold text-emerald-100 leading-tight">
               {question.rightAnswers.join(' / ')}
             </div>
           )}
@@ -123,7 +135,7 @@ export function QuestionView({
             </div>
           )}
           {question.comment && (
-            <p className="text-xs text-slate-300 mt-1">{question.comment}</p>
+            <p className="text-sm text-emerald-200/80 mt-0.5">{question.comment}</p>
           )}
         </div>
       ) : null}
