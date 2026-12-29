@@ -158,12 +158,7 @@ export function LibraryPage() {
 
       {passwordRequired && !authorized ? (
         <form onSubmit={handleLogin} className="si-panel rounded-lg p-5 max-w-sm mx-auto w-full flex flex-col gap-4">
-          <div>
-            <h2 className="text-base font-semibold text-zinc-100">Вход для загрузки</h2>
-            <p className="text-xs text-zinc-400 mt-0.5">
-              Введите пароль из <code className="font-mono text-zinc-300">UPLOAD_PASSWORD</code>
-            </p>
-          </div>
+          <h2 className="text-base font-semibold text-zinc-100">Вход в библиотеку</h2>
           <input
             type="password"
             value={password}
@@ -176,7 +171,7 @@ export function LibraryPage() {
             disabled={!password.trim()}
             className="si-btn-gold rounded-md py-2 text-sm cursor-pointer"
           >
-            Разблокировать
+            Войти
           </button>
         </form>
       ) : (
