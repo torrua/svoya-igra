@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Trash2 } from 'lucide-react';
+import { Lock, Trash2 } from 'lucide-react';
 import type { PackSummary, RoomSummary, SeriesSummary } from '../../../shared/types';
 import { api } from '../api';
 import { navigate } from '../App';
@@ -19,6 +19,7 @@ export function HomePage() {
   const [series, setSeries] = useState<SeriesSummary[]>([]);
   const [rooms, setRooms] = useState<RoomSummary[]>([]);
   const [hostName, setHostName] = useState('');
+  const [roomPassword, setRoomPassword] = useState('');
   const [mode, setMode] = useState<'pack' | 'series'>('pack');
   const [selectedId, setSelectedId] = useState('');
   const [joinCode, setJoinCode] = useState('');
@@ -77,8 +78,16 @@ export function HomePage() {
     try {
       const res = await api.createRoom(
         mode === 'series'
-          ? { hostName: hostName.trim() || 'Ведущий', seriesId: selectedId }
-          : { hostName: hostName.trim() || 'Ведущий', packId: selectedId }
+          ? {
+              hostName: hostName.trim() || 'Ведущий',
+              seriesId: selectedId,
+              password: roomPassword.trim() || undefined,
+            }
+          : {
+              hostName: hostName.trim() || 'Ведущий',
+              packId: selectedId,
+              password: roomPassword.trim() || undefined,
+            }
       );
       saveRoomSession(res.code, {
         role: 'host',
@@ -235,6 +244,21 @@ export function HomePage() {
             )}
           </div>
 
+          <div>
+            <label htmlFor="room-password" className="block text-sm font-medium text-slate-200 mb-1.5">
+              Пароль комнаты <span className="text-slate-300 font-normal">(необязательно)</span>
+            </label>
+            <input
+              id="room-password"
+              type="password"
+              maxLength={64}
+              placeholder="Без пароля"
+              value={roomPassword}
+              onChange={(e) => setRoomPassword(e.target.value)}
+              className="w-full rounded-md bg-[#0b1f54] border border-[#2a52ad] px-3 py-2 text-sm text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-[#facc15]"
+            />
+          </div>
+
           <button
             type="submit"
             disabled={creating || !selectedId}
@@ -292,8 +316,11 @@ export function HomePage() {
                         {r.code}
                       </span>
                       <div className="min-w-0 flex-1">
-                        <div className="font-medium text-sm text-slate-100 truncate">
-                          {r.title}
+                        <div className="font-medium text-sm text-slate-100 truncate inline-flex items-center gap-1.5 max-w-full">
+                          <span className="truncate">{r.title}</span>
+                          {r.hasPassword && (
+                            <Lock className="w-3.5 h-3.5 text-amber-300 shrink-0" aria-label="Комната под паролем" />
+                          )}
                         </div>
                         <div className="text-xs text-slate-300 tabular-nums">
                           {r.playerCount} {pluralRu(r.playerCount, 'игрок', 'игрока', 'игроков')}

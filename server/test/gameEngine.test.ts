@@ -194,3 +194,53 @@ test('finalJudged prevents double-scoring and expireTimer advances phase', () =>
   assert.equal(engine.judgeFinalPlayer(room.code, hostToken, p1.playerId, true).ok, false);
   assert.equal(room.players.get(p1.playerId)?.score, 700);
 });
+
+test('room password blocks unauthorized joins while allowing host and reconnecting players', () => {
+  const engine = new GameEngine();
+  const { room, hostToken } = engine.createRoom({
+    hostName: 'Ведущий',
+    password: 'secret-room-pass',
+    packs: [{ id: 'p1', data: samplePack('Приватная игра') }],
+  });
+
+  // Host bypasses password via hostToken
+  assert.equal(
+    engine.joinRoom({ code: room.code, name: 'Ведущий', role: 'host', token: hostToken, socketId: 'h1' }).ok,
+    true
+  );
+
+  // Player/spectator without or with wrong password rejected
+  assert.equal(
+    engine.joinRoom({ code: room.code, name: 'Чужой', role: 'player', socketId: 'x1' }).ok,
+    false
+  );
+  assert.equal(
+    engine.joinRoom({ code: room.code, name: 'Чужой', role: 'player', password: 'wrong', socketId: 'x2' }).ok,
+    false
+  );
+  assert.equal(
+    engine.joinRoom({ code: room.code, name: 'Зритель', role: 'spectator', password: 'wrong', socketId: 'x3' }).ok,
+    false
+  );
+
+  // Right password succeeds
+  const okJoin = engine.joinRoom({
+    code: room.code,
+    name: 'Друг',
+    role: 'player',
+    password: 'secret-room-pass',
+    socketId: 'p1',
+  });
+  assert.ok(okJoin.ok && okJoin.playerId && okJoin.token);
+
+  // Reconnect with player token works without re-entering password
+  const reconnect = engine.joinRoom({
+    code: room.code,
+    name: 'Друг',
+    role: 'player',
+    token: okJoin.token,
+    socketId: 'p1-new',
+  });
+  assert.equal(reconnect.ok, true);
+  assert.equal(reconnect.playerId, okJoin.playerId);
+});

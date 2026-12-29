@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Check, Copy, Hand, Trophy, X } from 'lucide-react';
 import type { ActionResult, JoinResult, RoomStatePayload } from '../../../shared/types';
 import { navigate } from '../App';
+import { api } from '../api';
 import { getSocket, loadRoomSession, saveRoomSession } from '../socket';
 import { sounds } from '../sound';
 import { Board } from '../components/Board';
@@ -13,6 +14,8 @@ export function RoomPage({ code }: { code: string }) {
   const [state, setState] = useState<RoomStatePayload | null>(null);
   const [joined, setJoined] = useState(false);
   const [joinName, setJoinName] = useState('');
+  const [joinPassword, setJoinPassword] = useState('');
+  const [needsPassword, setNeedsPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [nowMs, setNowMs] = useState(Date.now());
@@ -36,11 +39,20 @@ export function RoomPage({ code }: { code: string }) {
   }, []);
 
   const performJoin = useCallback(
-    (opts: { role: 'host' | 'player' | 'spectator'; name: string; token?: string }) => {
+    (opts: {
+      role: 'host' | 'player' | 'spectator';
+      name: string;
+      token?: string;
+      password?: string;
+    }) => {
       const socket = getSocket();
       socket.emit('room:join', { code, ...opts }, (res: JoinResult) => {
         if (!res?.ok) {
-          setError(res?.error || 'Не удалось войти в комнату');
+          const msg = res?.error || 'Не удалось войти в комнату';
+          if (msg.toLowerCase().includes('пароль')) {
+            setNeedsPassword(true);
+          }
+          setError(msg);
           return;
         }
         setError(null);
@@ -110,6 +122,15 @@ export function RoomPage({ code }: { code: string }) {
     };
   }, [code, performJoin]);
 
+  // Check if room requires a password before joining
+  useEffect(() => {
+    if (joined) return;
+    api
+      .roomInfo(code)
+      .then((info) => setNeedsPassword(info.hasPassword))
+      .catch(() => {});
+  }, [code, joined]);
+
   // Smooth countdown ticker
   useEffect(() => {
     const t = setInterval(() => setNowMs(Date.now()), 250);
@@ -138,7 +159,15 @@ export function RoomPage({ code }: { code: string }) {
       setError('Введите ваше имя');
       return;
     }
-    performJoin({ role, name: joinName.trim() || 'Зритель' });
+    if (needsPassword && !joinPassword.trim()) {
+      setError('Введите пароль комнаты');
+      return;
+    }
+    performJoin({
+      role,
+      name: joinName.trim() || 'Зритель',
+      password: joinPassword.trim() || undefined,
+    });
   };
 
   const handleCopyLink = () => {
@@ -189,9 +218,25 @@ export function RoomPage({ code }: { code: string }) {
               className="w-full rounded-md bg-[#0b1f54] border border-[#2a52ad] px-3 py-2 text-sm text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-[#facc15]"
             />
           </div>
+          {needsPassword && (
+            <div>
+              <label className="block text-sm font-medium text-slate-200 mb-1.5">
+                Пароль комнаты
+              </label>
+              <input
+                type="password"
+                maxLength={64}
+                value={joinPassword}
+                onChange={(e) => setJoinPassword(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && handleManualJoin('player')}
+                placeholder="Введите пароль"
+                className="w-full rounded-md bg-[#0b1f54] border border-[#2a52ad] px-3 py-2 text-sm text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-[#facc15]"
+              />
+            </div>
+          )}
           <button
             type="button"
-            disabled={!joinName.trim()}
+            disabled={!joinName.trim() || (needsPassword && !joinPassword.trim())}
             onClick={() => handleManualJoin('player')}
             className="si-btn-gold rounded-md py-2.5 text-sm cursor-pointer"
           >
@@ -265,7 +310,16 @@ export function RoomPage({ code }: { code: string }) {
                       : 'text-slate-100'
             }`}
           >
-            {error || state.lastEvent?.text}
+            {!error &&
+            state.activeQuestion &&
+            state.lastEvent?.text === `${state.activeQuestion.themeName} — ${state.activeQuestion.price}` ? (
+              <span className="inline-flex items-baseline gap-2.5">
+                <span className="text-slate-100">{state.activeQuestion.themeName}</span>
+                <span className="si-gold font-bold tabular-nums">{state.activeQuestion.price}</span>
+              </span>
+            ) : (
+              error || state.lastEvent?.text
+            )}
           </div>
         )}
       </header>
@@ -501,13 +555,13 @@ export function RoomPage({ code }: { code: string }) {
                 sounds.buzz();
                 emit('buzzer:press');
               }}
-              className={`w-full rounded-lg py-5 text-xl sm:text-2xl font-bold inline-flex items-center justify-center gap-2.5 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+              className={`w-full rounded-lg py-8 sm:py-10 text-2xl sm:text-3xl font-bold inline-flex items-center justify-center gap-3 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
                 state.phase === 'BUZZ_OPEN'
                   ? 'bg-rose-600 hover:bg-rose-500 text-white border border-rose-400'
                   : 'bg-[#13317a] text-slate-300 border border-[#2a52ad]'
               }`}
             >
-              <Hand className="w-6 h-6" />
+              <Hand className="w-7 h-7 sm:w-8 sm:h-8" />
               {lockedOut
                 ? 'Фальстарт — подождите'
                 : selfPlayer?.triedQuestion
@@ -522,37 +576,38 @@ export function RoomPage({ code }: { code: string }) {
         {isHost && <HostControls state={state} emit={emit} />}
       </main>
 
-      {/* Player Scoreboard */}
-      <PlayerBar
-        players={state.players}
-        answeringPlayerId={state.answeringPlayerId}
-        selectorId={state.selectorId}
-        yourPlayerId={state.yourPlayerId}
-        isSeries={isSeries}
-        isHost={isHost}
-        onEditScore={handleEditScore}
-      />
+      {/* Bottom Dock: Player Scoreboard + Footer */}
+      <div className="mt-auto pt-4 flex flex-col gap-3">
+        <PlayerBar
+          players={state.players}
+          answeringPlayerId={state.answeringPlayerId}
+          selectorId={state.selectorId}
+          yourPlayerId={state.yourPlayerId}
+          isSeries={isSeries}
+          isHost={isHost}
+          onEditScore={handleEditScore}
+        />
 
-      {/* Footer */}
-      <footer className="mt-auto flex flex-wrap items-center justify-center gap-3 pt-4 pb-2">
-        <button
-          type="button"
-          onClick={handleCopyLink}
-          className="si-code-badge rounded-md px-3 py-1.5 text-xs inline-flex items-center gap-1.5 cursor-pointer hover:bg-[#2150c7] transition-colors"
-        >
-          {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-          {copied ? 'Скопировано' : `Код комнаты: ${state.code}`}
-        </button>
-        {isHost && state.phase === 'BOARD' && (
+        <footer className="flex flex-wrap items-center justify-center gap-3 pb-1">
           <button
             type="button"
-            onClick={() => emit('round:next')}
-            className="si-btn-nav rounded-md px-3 py-1.5 text-xs cursor-pointer"
+            onClick={handleCopyLink}
+            className="si-code-badge rounded-md px-3 py-1.5 text-xs inline-flex items-center gap-1.5 cursor-pointer hover:bg-[#2150c7] transition-colors"
           >
-            {state.roundIndex + 1 < state.roundCount ? 'Следующий раунд' : 'Завершить игру'}
+            {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+            {copied ? 'Скопировано' : `Код комнаты: ${state.code}`}
           </button>
-        )}
-      </footer>
+          {isHost && state.phase === 'BOARD' && (
+            <button
+              type="button"
+              onClick={() => emit('round:next')}
+              className="si-btn-nav rounded-md px-3 py-1.5 text-xs cursor-pointer"
+            >
+              {state.roundIndex + 1 < state.roundCount ? 'Следующий раунд' : 'Завершить игру'}
+            </button>
+          )}
+        </footer>
+      </div>
     </div>
   );
 }

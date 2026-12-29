@@ -84,6 +84,7 @@ export function registerSocketHandlers(
           name?: string;
           role?: 'host' | 'player' | 'spectator';
           token?: string;
+          password?: string;
         },
         cb?: (res: JoinResult) => void
       ) => {
@@ -96,12 +97,14 @@ export function registerSocketHandlers(
           payload?.role === 'host' || payload?.role === 'spectator' ? payload.role : 'player';
         const name = String(payload?.name || '').trim();
         const token = payload?.token ? String(payload.token) : undefined;
+        const password = payload?.password ? String(payload.password) : undefined;
 
         const res = engine.joinRoom({
           code,
           name,
           role,
           token,
+          password,
           socketId: socket.id,
         });
 

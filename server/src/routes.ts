@@ -29,6 +29,7 @@ const createRoomSchema = z.object({
   hostName: z.string().trim().min(1).max(32).default('Ведущий'),
   packId: z.string().regex(UUID_RE).optional(),
   seriesId: z.string().regex(UUID_RE).optional(),
+  password: z.string().trim().max(64).optional(),
 });
 
 function requireAuth(req: FastifyRequest, reply: FastifyReply, config: AppConfig): boolean {
@@ -219,6 +220,19 @@ export async function registerRoutes(
     return { rooms: engine.listRooms() };
   });
 
+  app.get('/api/rooms/:code/info', async (req, reply) => {
+    const { code } = req.params as { code: string };
+    const clean = String(code || '').trim().toUpperCase();
+    const room = engine.getRoom(clean);
+    if (!room) {
+      return reply.code(404).send({ error: 'Комната не найдена' });
+    }
+    return {
+      code: room.code,
+      hasPassword: Boolean(room.passwordHash),
+    };
+  });
+
   app.post(
     '/api/rooms',
     { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
@@ -228,7 +242,7 @@ export async function registerRoutes(
         return reply.code(400).send({ error: 'Некорректные параметры комнаты' });
       }
 
-      const { hostName, packId, seriesId } = parsed.data;
+      const { hostName, packId, seriesId, password } = parsed.data;
       try {
         if (seriesId) {
           const series = db.getSeries(seriesId);
@@ -248,6 +262,7 @@ export async function registerRoutes(
             packs: loaded,
             seriesId: series.id,
             seriesTitle: series.title,
+            password,
           });
           return reply.code(201).send({ code: room.code, hostToken });
         }
@@ -260,6 +275,7 @@ export async function registerRoutes(
           const { room, hostToken } = engine.createRoom({
             hostName,
             packs: [{ id: pack.summary.id, data: pack.data }],
+            password,
           });
           return reply.code(201).send({ code: room.code, hostToken });
         }

@@ -121,6 +121,7 @@ export interface RoomSummary {
   phase: RoomPhase;
   playerCount: number;
   hasHost: boolean;
+  hasPassword: boolean;
   isSeries: boolean;
   seriesProgress?: string;
 }
@@ -141,6 +142,7 @@ export interface RoomStatePayload {
   selectorId: string | null; // player who picks next question
   hostConnected: boolean;
   hostName: string;
+  hasPassword: boolean;
   players: PlayerState[];
   board: BoardTheme[];
   finalTopics: { index: number; name: string; removed: boolean }[];

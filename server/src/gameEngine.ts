@@ -32,6 +32,7 @@ export interface Room {
   seriesIndex: number;
   phase: RoomPhase;
   hostToken: string;
+  passwordHash: Buffer | null;
   hostName: string;
   hostSocketId: string | null;
   hostConnected: boolean;
@@ -73,6 +74,10 @@ function cellKey(themeIdx: number, qIdx: number): string {
   return `${themeIdx}:${qIdx}`;
 }
 
+function hashRoomPassword(password: string): Buffer {
+  return crypto.createHash('sha256').update(password, 'utf8').digest();
+}
+
 export class GameEngine {
   private readonly rooms = new Map<string, Room>();
 
@@ -81,6 +86,7 @@ export class GameEngine {
     packs: RoomPackEntry[];
     seriesId?: string | null;
     seriesTitle?: string | null;
+    password?: string | null;
   }): { room: Room; hostToken: string } {
     if (opts.packs.length === 0) {
       throw new Error('Невозможно создать комнату без паков');
@@ -102,6 +108,7 @@ export class GameEngine {
     }
 
     const hostToken = crypto.randomUUID();
+    const cleanPassword = (opts.password || '').trim();
     const now = Date.now();
     const room: Room = {
       code,
@@ -111,6 +118,7 @@ export class GameEngine {
       seriesIndex: 0,
       phase: 'LOBBY',
       hostToken,
+      passwordHash: cleanPassword ? hashRoomPassword(cleanPassword) : null,
       hostName: opts.hostName.trim().slice(0, 32) || 'Ведущий',
       hostSocketId: null,
       hostConnected: false,
@@ -157,6 +165,7 @@ export class GameEngine {
           phase: r.phase,
           playerCount: r.players.size,
           hasHost: r.hostConnected,
+          hasPassword: Boolean(r.passwordHash),
           isSeries: r.packs.length > 1,
           seriesProgress: r.packs.length > 1 ? `${r.seriesIndex + 1}/${r.packs.length}` : undefined,
         };
@@ -196,6 +205,7 @@ export class GameEngine {
     name: string;
     role: 'host' | 'player' | 'spectator';
     token?: string;
+    password?: string;
     socketId: string;
   }): JoinResult {
     const room = this.getRoom(opts.code);
@@ -215,12 +225,8 @@ export class GameEngine {
       return { ok: true, role: 'host', token: room.hostToken };
     }
 
-    if (opts.role === 'spectator') {
-      return { ok: true, role: 'spectator' };
-    }
-
-    // Check reconnect by secret player token
-    if (opts.token) {
+    // Check reconnect by secret player token before asking for password
+    if (opts.role === 'player' && opts.token) {
       for (const p of room.players.values()) {
         if (p.token === opts.token) {
           p.socketId = opts.socketId;
@@ -229,6 +235,18 @@ export class GameEngine {
           return { ok: true, role: 'player', playerId: p.id, token: p.token };
         }
       }
+    }
+
+    // Verify room password for new players and spectators
+    if (room.passwordHash) {
+      const candidate = (opts.password || '').trim();
+      if (!candidate || !crypto.timingSafeEqual(hashRoomPassword(candidate), room.passwordHash)) {
+        return { ok: false, error: 'Неверный пароль комнаты' };
+      }
+    }
+
+    if (opts.role === 'spectator') {
+      return { ok: true, role: 'spectator' };
     }
 
     if (room.players.size >= MAX_PLAYERS_PER_ROOM) {
@@ -912,6 +930,7 @@ export class GameEngine {
       selectorId: room.selectorId,
       hostConnected: room.hostConnected,
       hostName: room.hostName,
+      hasPassword: Boolean(room.passwordHash),
       players,
       board,
       finalTopics: round.isFinal

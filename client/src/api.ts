@@ -52,7 +52,16 @@ export const api = {
     requestJson<{ ok: boolean }>(`/api/series/${id}`, { method: 'DELETE' }),
 
   listRooms: () => requestJson<{ rooms: RoomSummary[] }>('/api/rooms'),
-  createRoom: (payload: { hostName: string; packId?: string; seriesId?: string }) =>
+  roomInfo: (code: string) =>
+    requestJson<{ code: string; hasPassword: boolean }>(
+      `/api/rooms/${encodeURIComponent(code)}/info`
+    ),
+  createRoom: (payload: {
+    hostName: string;
+    packId?: string;
+    seriesId?: string;
+    password?: string;
+  }) =>
     requestJson<{ code: string; hostToken: string }>('/api/rooms', {
       method: 'POST',
       body: JSON.stringify(payload),
